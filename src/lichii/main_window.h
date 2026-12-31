@@ -641,6 +641,8 @@ private:
     std::string controller_autodetect_key;
     std::chrono::steady_clock::time_point last_controller_disconnect_check{};
     ControllerDisconnectWatcher controller_disconnect_watcher;
+    /// A player's controller disconnected, and the user hasn't continued the game since.
+    bool paused_for_controller{};
 
 #ifdef ENABLE_UPDATE_CHECKER
     QFuture<UpdateChecker::CheckResult> update_future;

@@ -5370,6 +5370,7 @@ void MainWindow::OnMenuRecentFile() {
 }
 
 void MainWindow::OnStartGame() {
+    paused_for_controller = false;
     PreventOSSleep();
 
     QtCommon::emu_thread->SetRunning(true);
@@ -8186,7 +8187,9 @@ void MainWindow::OnCaptureScreenshot() {
         OnPauseGame();
         filename = QtCommon::FilePicker::ChooseSaveFile(this, tr("Capture Screenshot"), filename,
                                                          tr("PNG Image (*.png)"));
-        OnStartGame();
+        if (!paused_for_controller) {
+            OnStartGame();
+        }
         if (filename.isEmpty()) {
             return;
         }
@@ -9071,7 +9074,9 @@ void MainWindow::UpdateInputDrivers() {
 }
 
 void MainWindow::PauseOnControllerDisconnect() {
-    if (!emulation_running || !UISettings::values.pause_on_controller_disconnect) {
+    // A game that shuts down never confirms a pause, so waiting for one would hang.
+    if (!emulation_running || QtCommon::system->IsShuttingDown() ||
+        !UISettings::values.pause_on_controller_disconnect) {
         controller_disconnect_watcher.Reset();
         return;
     }
@@ -9081,12 +9086,15 @@ void MainWindow::PauseOnControllerDisconnect() {
     }
     last_controller_disconnect_check = now;
 
+    // Pausing while the game loads would block the window until it has loaded.
+    const bool can_pause = !loading_screen->isVisible();
     if (!controller_disconnect_watcher.Update(input_subsystem->GetInputDevices(),
-                                              Settings::values.players.GetValue())) {
+                                              Settings::values.players.GetValue(), can_pause)) {
         return;
     }
-    // Returning to the window must not continue a game that has lost its controller.
+    // Only the user continues a game that has lost its controller.
     auto_paused = false;
+    paused_for_controller = true;
     if (QtCommon::emu_thread != nullptr && QtCommon::emu_thread->IsRunning()) {
         LOG_INFO(Frontend, "Pausing: a player's controller disconnected");
         OnPauseGame();

@@ -123,8 +123,8 @@ struct Setup {
     }
 
     /// Returns true when a player's controller went away since the last call.
-    bool LostController() {
-        return disconnect_watcher.Update(input.GetInputDevices(), players);
+    bool LostController(bool can_pause = true) {
+        return disconnect_watcher.Update(input.GetInputDevices(), players, can_pause);
     }
 
     std::vector<std::string> Labels() const {
@@ -328,6 +328,40 @@ TEST_CASE("A controller mapped as a second binding is a player's controller", "[
     CHECK_FALSE(setup.LostController());
     pad.reset();
     CHECK(setup.LostController());
+}
+
+TEST_CASE("A controller mapped only to a stick's directions is a player's controller",
+          "[input_common]") {
+    Setup setup;
+    auto pad = std::make_unique<VirtualPad>(setup.input, 1);
+    Common::ParamPackage stick{{"engine", "analog_from_button"}};
+    stick.Set("left", setup.input.GetButtonMappingForDevice(pad->Device())
+                          .at(Settings::NativeButton::A)
+                          .Serialize());
+    setup.players[0].buttons.fill(InputCommon::GenerateKeyboardParam(0));
+    setup.players[0].analogs.fill(stick.Serialize());
+    CHECK_FALSE(setup.LostController());
+    pad.reset();
+    CHECK(setup.LostController());
+}
+
+TEST_CASE("A controller lost while the game can't pause is reported once it can",
+          "[input_common]") {
+    Setup setup;
+    auto pad = std::make_unique<VirtualPad>(setup.input, 1);
+    setup.Give(NpadIdType::Player1, *pad);
+    CHECK_FALSE(setup.LostController(false));
+    pad.reset();
+    CHECK_FALSE(setup.LostController(false));
+    CHECK_FALSE(setup.LostController(false));
+    SECTION("the game can pause") {
+        CHECK(setup.LostController());
+        CHECK_FALSE(setup.LostController());
+    }
+    SECTION("the game stopped first") {
+        setup.disconnect_watcher.Reset();
+        CHECK_FALSE(setup.LostController());
+    }
 }
 
 TEST_CASE("A controller lost before a reset is not reported", "[input_common]") {
