@@ -468,7 +468,7 @@ void PresentManager::PresentThread(std::stop_token token) {
     Common::SetCurrentThreadPriority(Common::ThreadPriority::High);
     Common::SetCurrentThreadToPerformanceCores();
     if (Settings::values.pin_gpu_threads.GetValue()) {
-        Common::PinCurrentThread(Common::PinnedRole::GuestCore);
+        Common::PinCurrentThread(Common::PinnedRole::GpuWorker);
     }
     while (!token.stop_requested()) {
         std::unique_lock lock{queue_mutex};
@@ -536,8 +536,22 @@ bool PresentManager::RecreateSwapchain(Frame* frame) {
 #ifdef EGLANTINE_STREAMLINE
     Streamline::FrameGenSuspend();
 #endif
-    if (swapchain.Create(*surface, frame->width, frame->height, frame->format,
-                         frame->color_space)) {
+    const auto create = [&] {
+        const auto began = std::chrono::steady_clock::now();
+        try {
+            return swapchain.Create(*surface, frame->width, frame->height, frame->format,
+                                    frame->color_space);
+        } catch (const vk::Exception& exception) {
+            if (!SurfaceRefused(exception.GetResult())) {
+                throw;
+            }
+            // The swapchain stays marked for recreation, so the next frame tries again.
+            swapchain.ReportRecovery(exception.GetResult(), "swapchain creation",
+                                     std::chrono::steady_clock::now() - began);
+            return false;
+        }
+    };
+    if (create()) {
         SetImageCount();
         if (frame->color_space == VK_COLOR_SPACE_HDR10_ST2084_EXT) {
             UpdateHdrMetadata();

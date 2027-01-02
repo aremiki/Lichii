@@ -12,6 +12,7 @@
 #include "common/dkb_cpu_trace.h"
 #include "common/fiber.h"
 #include "common/scope_exit.h"
+#include "common/signal_stack.h"
 #include "common/thread.h"
 #include "common/settings.h"
 #include "core/core.h"
@@ -207,13 +208,16 @@ void CpuManager::RunThread(std::stop_token token, std::size_t core) {
         is_multicore ? static_cast<Common::DkbCpuTrace::Role>(core)
                      : Common::DkbCpuTrace::Role::GuestSingleCore};
     /// Initialization
+    // The guest threads' fibers and the JIT run here, and so do the handlers of their faults.
+    Common::InstallSignalStack();
     system.RegisterCoreThread(core);
     std::string name = is_multicore ? ("CPUCore_" + std::to_string(core)) : std::string{"CPUThread"};
     Common::SetCurrentThreadName(name.c_str());
     Common::SetCurrentThreadPriority(Common::ThreadPriority::Critical);
     Common::SetCurrentThreadToPerformanceCores();
     if (Settings::values.pin_gpu_threads.GetValue()) {
-        Common::PinCurrentThread(Common::PinnedRole::GuestCore);
+        Common::PinCurrentThread(Common::PinnedRole::GuestCore,
+                                 is_multicore ? std::optional{core} : std::nullopt);
     }
     auto& data = core_data[core];
     data.host_context = Common::Fiber::ThreadToFiber();

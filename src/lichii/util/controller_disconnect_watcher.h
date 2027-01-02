@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include <span>
 #include <string>
 #include <vector>
 
@@ -11,17 +10,18 @@ namespace Common {
 class ParamPackage;
 }
 
-namespace Settings {
-struct PlayerInput;
+namespace Core::HID {
+class HIDCore;
 }
 
 /// Tells when a controller that a connected player uses goes away.
 class ControllerDisconnectWatcher {
 public:
     /// Takes the devices that are connected now. Returns true once after a player's controller has
-    /// gone away. While the game can't pause, the loss is kept for a later call.
+    /// gone away, the saved one or the one that stands in for it. While the game can't pause, the
+    /// loss is kept for a later call.
     bool Update(const std::vector<Common::ParamPackage>& devices,
-                std::span<const Settings::PlayerInput> players, bool can_pause);
+                const Core::HID::HIDCore& hid_core, bool can_pause);
 
     /// Forgets the previous calls.
     void Reset();
